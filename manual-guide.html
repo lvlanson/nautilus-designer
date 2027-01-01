@@ -1,0 +1,262 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Changing the look of Nautilus by hand</title><style>
+@page{size:A4;margin:18mm 18mm 20mm}
+body{font:10.5pt/1.5 "Adwaita Sans",sans-serif;color:#222;margin:0}
+h1{font-size:23pt;line-height:1.2;margin:0 0 6pt}h2{font-size:15pt;margin:22pt 0 5pt;color:#613583;break-after:avoid}
+h3{font-size:11.5pt;margin:13pt 0 3pt;break-after:avoid}p{margin:4pt 0 7pt}.lead{font-size:12pt;color:#555}
+pre,code{font-family:"Adwaita Mono",monospace;font-size:9pt}code{background:#f1eef4;padding:1px 3px;border-radius:3px}
+pre{background:#f6f4f8;border:1px solid #ddd5e4;border-radius:5px;padding:8pt 10pt;line-height:1.45;margin:5pt 0 9pt;break-inside:avoid;white-space:pre-wrap}
+table{border-collapse:collapse;width:100%;margin:6pt 0 10pt}th,td{text-align:left;padding:4pt 8pt 4pt 0;border-bottom:1px solid #ddd;vertical-align:top}tr{break-inside:avoid}
+li{margin:2pt 0}.note{background:#fdf6e3;border:1px solid #ecdcae;border-radius:5px;padding:7pt 10pt;margin:8pt 0;break-inside:avoid}
+</style></head><body>
+<h1>Changing the look of Nautilus by hand</h1>
+<p class="lead">Everything Nautilus Designer does, done with a text editor and a terminal.</p>
+<p>You need GNOME Files (Nautilus) 47 or newer. The snippets were checked with Nautilus 51. Class names inside Nautilus are not a stable interface, so a later version may need small changes.</p>
+
+<h2>1. Where each setting lives</h2>
+<table><tr><th>What you want to change</th><th>Where</th><th>Affects</th></tr>
+<tr><td>Colors, transparency, background image, corners, spacing, selection, font</td><td><code>~/.config/gtk-4.0/gtk.css</code></td><td>Nautilus only, if rules start with <code>window.view</code></td></tr>
+<tr><td>Grid or list, icon size, single click, hidden files</td><td><code>gsettings</code></td><td>Nautilus</td></tr>
+<tr><td>Icon theme</td><td><code>gsettings</code></td><td>All apps</td></tr>
+<tr><td>Folder color</td><td>Your own icon theme in <code>~/.local/share/icons</code></td><td>All apps</td></tr></table>
+
+<h2>2. Before you start</h2>
+<p>Create the CSS file, and keep a copy if you already have one:</p>
+<pre class="sh">mkdir -p ~/.config/gtk-4.0
+touch ~/.config/gtk-4.0/gtk.css
+cp ~/.config/gtk-4.0/gtk.css ~/.config/gtk-4.0/gtk.css.backup</pre>
+<p>Write down the current settings, so you can go back:</p>
+<pre class="sh">gsettings get org.gnome.desktop.interface icon-theme
+gsettings list-recursively org.gnome.nautilus.preferences
+gsettings list-recursively org.gnome.nautilus.icon-view</pre>
+<p>Open <code>gtk.css</code> in any text editor, add the snippets you want from sections 3 to 6, and save. Nautilus reads the file only when it starts, so close it completely and open it again:</p>
+<pre>nautilus -q
+nautilus</pre>
+<div class="note"><b>Careful:</b> <code>nautilus -q</code> closes all Files windows. Wait until copying or moving has finished.</div>
+<div class="note"><b>Also using Nautilus Designer?</b> It manages the part of <code>gtk.css</code> between its <code>&gt;&gt;&gt; nautilus-designer</code> and <code>&lt;&lt;&lt; nautilus-designer</code> comments and rewrites that part on every Apply. Put your own rules outside it. If both set the same thing, the rule further down in the file usually wins.</div>
+
+<h2>3. Colors</h2>
+<p>Most colors come from variables. Change the values and delete the lines you don't need. This example is the Nord design:</p>
+<pre class="css">window.view {
+  /* accent: selection, highlights */
+  --accent-bg-color: #88c0d0;
+  --accent-color: #88c0d0;
+  --accent-fg-color: #1c1c1f;
+
+  /* file area */
+  --window-bg-color: #2e3440;
+  --view-bg-color: #2e3440;
+  --window-fg-color: #eceff4;
+  --view-fg-color: #eceff4;
+
+  /* sidebar; "backdrop" is the color of an unfocused window */
+  --sidebar-bg-color: #272c36;
+  --sidebar-backdrop-color: #272c36;
+  --sidebar-fg-color: #eceff4;
+
+  /* menus and dialogs */
+  --popover-bg-color: #2e3440;
+  --popover-fg-color: #eceff4;
+  --dialog-bg-color: #2e3440;
+  --dialog-fg-color: #eceff4;
+}</pre>
+<p>Then apply them to the two halves of the window:</p>
+<pre class="css">window.view { background: none; }
+
+window.view .content-pane {
+  background-color: var(--view-bg-color);
+  color: var(--view-fg-color);
+}
+window.view .sidebar-pane,
+window.view .overlay-pane {
+  background-color: var(--sidebar-bg-color);
+  color: var(--sidebar-fg-color);
+}</pre>
+<p><code>.overlay-pane</code> is the sidebar when the window is narrow and it floats above the files.</p>
+<p style="break-after:avoid">For a top bar in its own color:</p>
+<pre class="css">window.view .content-pane headerbar { background: #3b4252; }</pre>
+
+<h2>4. Transparency and background image</h2>
+<p>The percentage is the opacity: 100% is solid, 0% is invisible. Put this below the rules from section 3.</p>
+<pre class="css">window.view { background: none; }
+
+window.view .content-pane {
+  background-color: color-mix(in srgb, var(--view-bg-color) 80%, transparent);
+}
+window.view .sidebar-pane {
+  background-color: color-mix(in srgb, var(--sidebar-bg-color) 60%, transparent);
+}
+/* stop inner parts from painting over it */
+window.view .content-pane scrolledwindow,
+window.view .content-pane gridview,
+window.view .content-pane columnview,
+window.view .content-pane columnview > listview,
+window.view .content-pane .nautilus-view,
+window.view .sidebar-pane scrolledwindow,
+window.view .sidebar-pane .navigation-sidebar {
+  background: none;
+}</pre>
+<h3>Blur behind the window</h3>
+<pre class="css">window.view { backdrop-filter: blur(20px); }</pre>
+<p>This asks the desktop to blur what is behind the window. It needs a recent GTK (checked with 4.24), a desktop that supports it, and an opacity below 100%. Keep the number at 20px or more: in our test 5px had no effect, and larger numbers looked the same as 20px. The desktop decides how strong the blur is. In Hyprland that is <code>size</code> and <code>passes</code> under <code>decoration</code> → <code>blur</code>, and it applies to all windows.</p>
+<h3>Hyprland: a window rule just for Nautilus</h3>
+<p>For Hyprland with a Lua config. Add this to <code>~/.config/hypr/hyprland.lua</code>, then run <code>hyprctl reload</code>:</p>
+<pre class="lua">hl.window_rule({
+  name = "nautilus-look",
+  match = { class = "^org\\.gnome\\.Nautilus$" },
+  no_blur = false,
+  xray = true,  -- show only the wallpaper, not the windows behind
+  opacity = "1.0 override 1.0 override 1.0 override",
+})</pre>
+<p>The <code>opacity</code> line stops Hyprland from fading the whole window, so text stays sharp. The rule does not replace <code>backdrop-filter</code>; you need both. Blur strength and type cannot be set for a single window (Hyprland 0.57).</p>
+<h3>Hyprland: glass effects for all windows</h3>
+<div class="note"><b>Global:</b> this changes every blurred window, not just Nautilus.</div>
+<pre class="lua">hl.config({ decoration = { blur = { variant = "frost" } } })</pre>
+<p>Hyprland 0.57 also has <code>acrylic</code>, <code>prism</code> and <code>haze</code>, and the animated <code>aurora</code>, <code>drops</code>, <code>water</code>, <code>ripple</code>, <code>heat_shimmer</code> and <code>fluid_jar</code>, which use more GPU. The normal blur is <code>kawase</code>.</p>
+<h3>Glass reflections</h3>
+<p>Use this with a low opacity, around 15 to 55%:</p>
+<pre class="css">window.view .content-pane,
+window.view .sidebar-pane {
+  background-image: linear-gradient(115deg,
+    rgba(255,255,255,.20) 0%, rgba(255,255,255,.05) 22%,
+    rgba(255,255,255,0) 40%, rgba(255,255,255,0) 68%,
+    rgba(255,255,255,.13) 100%);
+  box-shadow: inset 0 1px 0 0 rgba(255,255,255,.50),
+              inset 1px 0 0 0 rgba(255,255,255,.22);
+}</pre>
+<h3>Background image</h3>
+<p>Use the full path to your picture, with <code>%20</code> for each space. The gradient lies on top of the picture and dims it; raise 50% for a darker result. It also needs the "stop inner parts" rule above.</p>
+<pre class="css">window.view .content-pane {
+  background-image:
+    linear-gradient(
+      color-mix(in srgb, var(--view-bg-color) 50%, transparent),
+      color-mix(in srgb, var(--view-bg-color) 50%, transparent)),
+    url("file:///home/YOUR-NAME/Pictures/wallpaper.jpg");
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}</pre>
+
+<h2>5. Shape, spacing and selection</h2>
+<h3>Rounded corners</h3>
+<pre class="css">/* files and folders (default: 12px grid, 9px list) */
+window.view .nautilus-grid-view gridview > child,
+window.view .nautilus-grid-view .nautilus-view-cell,
+window.view .nautilus-list-view columnview > listview > row {
+  border-radius: 16px;
+}
+/* path bar and top bar buttons */
+window.view .nautilus-pathbar,
+window.view headerbar button {
+  border-radius: 16px;
+}
+window.view .nautilus-path-button { border-radius: 14px; }</pre>
+<h3>Sidebar rows</h3>
+<pre class="css">window.view .navigation-sidebar > row {
+  border-radius: 12px;
+  min-height: 30px;
+}</pre>
+<h3>Spacing</h3>
+<pre class="css">/* gap between grid items (default 6px) */
+window.view .nautilus-grid-view gridview { border-spacing: 12px; }
+
+/* height of list rows (default 6px) */
+window.view .nautilus-list-view .nautilus-view-cell {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}</pre>
+<h3>Path bar without its background</h3>
+<pre class="css">window.view .nautilus-pathbar { background: none; box-shadow: none; }</pre>
+<h3>Selected items</h3>
+<p>This draws an outline in the accent color:</p>
+<pre class="css">window.view .nautilus-grid-view gridview > child:selected,
+window.view .nautilus-list-view columnview > listview > row:selected,
+window.view .navigation-sidebar > row:selected {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 10%, transparent);
+  box-shadow: inset 0 0 0 2px var(--accent-bg-color);
+}</pre>
+<p>For the other styles, replace the two lines between the braces:</p>
+<table><tr><th>Style</th><th>Lines</th></tr>
+<tr><td>Tinted</td><td><code>background-color: color-mix(in srgb, var(--accent-bg-color) 30%, transparent);</code></td></tr>
+<tr><td>Solid</td><td><code>background-color: var(--accent-bg-color);</code><br><code>color: var(--accent-fg-color);</code></td></tr></table>
+
+<h2>6. Font</h2>
+<pre class="css">window.view {
+  font-family: "Monospace";
+  font-size: 10pt;
+}</pre>
+<p><code>fc-list : family</code> lists the fonts you have installed.</p>
+
+<h2>7. View settings</h2>
+<p>Run these in a terminal. They take effect right away. Most are also in the Nautilus preferences and view menu.</p>
+<pre class="sh"># layout: icon-view or list-view
+gsettings set org.gnome.nautilus.preferences default-folder-viewer 'list-view'
+
+# grid icons: small, small-plus, medium, large, extra-large
+gsettings set org.gnome.nautilus.icon-view default-zoom-level 'large'
+
+# open items with: single or double
+gsettings set org.gnome.nautilus.preferences click-policy 'single'
+
+# hidden files: true or false
+gsettings set org.gnome.nautilus.preferences show-hidden-files true</pre>
+
+<h2>8. Icon theme</h2>
+<p>Install a theme from your package manager, or unpack one into <code>~/.local/share/icons</code>. Use the name of its folder:</p>
+<pre class="sh">ls /usr/share/icons
+gsettings set org.gnome.desktop.interface icon-theme 'Adwaita'</pre>
+
+<h2>9. Folder color</h2>
+<p>GNOME's folder icons are SVG files, so you can copy them and replace the blue. The copy becomes a small icon theme that takes everything else from Adwaita.</p>
+<p><b>Step 1.</b> Copy the folder icons:</p>
+<pre class="sh">mkdir -p ~/.local/share/icons/MyFolders/scalable/places
+cp /usr/share/icons/Adwaita/scalable/places/*.svg \
+   ~/.local/share/icons/MyFolders/scalable/places/</pre>
+<p><b>Step 2.</b> Describe the theme. To build on another theme, put its name first in <code>Inherits</code>.</p>
+<pre class="sh">cat > ~/.local/share/icons/MyFolders/index.theme <<'EOF'
+[Icon Theme]
+Name=MyFolders
+Comment=My folder color
+Inherits=Adwaita,hicolor
+Directories=scalable/places
+
+[scalable/places]
+Context=Places
+Size=128
+MinSize=8
+MaxSize=512
+Type=Scalable
+EOF</pre>
+<p><b>Step 3.</b> Swap the colors. The second color in each line is the new one; this makes the folders purple.</p>
+<pre class="sh">sed -i \
+  -e 's/#a4caee/#cba6f7/g' \
+  -e 's/#438de6/#8839ef/g' \
+  -e 's/#62a0ea/#a56bf3/g' \
+  -e 's/#afd4ff/#dcc3fa/g' \
+  -e 's/#c0d5ea/#dcc3fa/g' \
+  ~/.local/share/icons/MyFolders/scalable/places/*.svg</pre>
+<table><tr><th>Original</th><th>Part of the folder</th></tr>
+<tr><td><code>#a4caee</code></td><td>Front</td></tr><tr><td><code>#438de6</code></td><td>Back and symbol (darker)</td></tr>
+<tr><td><code>#62a0ea</code></td><td>Lower edge (medium)</td></tr><tr><td><code>#afd4ff</code>, <code>#c0d5ea</code></td><td>Highlights on the edge (light)</td></tr></table>
+<p><b>Step 4.</b> Switch to it, then restart Nautilus:</p>
+<pre class="sh">gsettings set org.gnome.desktop.interface icon-theme 'MyFolders'</pre>
+<p>To try another color, repeat all steps from step 1, because step 3 only finds the original blues.</p>
+
+<h2>10. Going back</h2>
+<p>Restore your copy of the CSS file:</p>
+<pre class="sh">mv ~/.config/gtk-4.0/gtk.css.backup ~/.config/gtk-4.0/gtk.css</pre>
+<p>Reset the settings to their system defaults, or use <code>gsettings set</code> with the values you wrote down in section 2:</p>
+<pre class="sh">gsettings reset org.gnome.desktop.interface icon-theme
+gsettings reset org.gnome.nautilus.preferences default-folder-viewer
+gsettings reset org.gnome.nautilus.preferences click-policy
+gsettings reset org.gnome.nautilus.preferences show-hidden-files
+gsettings reset org.gnome.nautilus.icon-view default-zoom-level
+rm -r ~/.local/share/icons/MyFolders</pre>
+
+<h2>11. If something doesn't work</h2>
+<ul><li><b>Nothing changed:</b> Nautilus was probably still running. Use <code>nautilus -q</code> and open it again.</li>
+<li><b>One rule is ignored:</b> start <code>nautilus</code> from a terminal. Mistakes in <code>gtk.css</code> are printed there with their line number.</li>
+<li><b>Nautilus looks broken:</b> rename <code>gtk.css</code> and restart. That switches off all custom styling.</li>
+<li><b>You want to style something else:</b> the GTK Inspector shows the name and classes of every part of the window, and lets you try CSS live:</li></ul>
+<pre>nautilus -q
+GTK_DEBUG=interactive nautilus</pre>
+</body></html>
