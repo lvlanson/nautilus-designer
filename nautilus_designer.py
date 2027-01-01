@@ -351,11 +351,12 @@ def supports_effects():
     return on_hyprland() and "int:" in hyprctl("getoption", "decoration:blur:variant")
 
 
-def current_variant():
-    number = re.search(r"int: (\d+)", hyprctl("getoption", "decoration:blur:variant"))
-    names = ["kawase", "frost", "ripple", "drops", "water", "fluid_jar", "prism",
-             "heat_shimmer", "acrylic", "aurora", "haze"]
-    return names[int(number[1])] if number and int(number[1]) < len(names) else "kawase"
+def applied_effect():
+    """The effect our installed rule sets, or None if the user's config decides."""
+    if not HYPR_RULE.exists():
+        return None
+    found = re.search(r'variant = "(\w+)"', HYPR_RULE.read_text())
+    return found[1] if found else None
 
 
 def hypr_rule(design):
@@ -737,11 +738,8 @@ class Window(Adw.ApplicationWindow):
         self.effect_accepted = self.design.get("effect", "none") != "none"
         self.effect_pending = False  # the warning is open
         if supports_effects():
-            self.variant = current_variant()
-            # What the user's own config says, for when no effect is chosen
-            self.own_variant = "kawase" if self.effect_accepted else self.variant
-            self.applied_variant = self.variant
-            app.connect("shutdown", lambda *_: self.show_variant(self.applied_variant))
+            self.live_variant = None  # set live as a preview; None: as configured
+            app.connect("shutdown", lambda *_: self.drop_preview())
         self.syncing = False
         self.refreshers = []
 
@@ -933,14 +931,28 @@ class Window(Adw.ApplicationWindow):
             self.show_variant(self.wanted_variant())
 
     def wanted_variant(self):
+        """The chosen effect, or None for whatever the user's own config says."""
         effect = self.get("effect")
-        return effect if effect != "none" and self.get("blur") else self.own_variant
+        return effect if effect != "none" and self.get("blur") else None
 
     def show_variant(self, name):
         """Switch the effect live, without writing any config."""
-        if name != self.variant:
-            self.variant = name
+        if name == applied_effect():
+            self.drop_preview()
+            return
+        if name is None:
+            # Our rule hides the user's own variant until Apply removes it, so
+            # preview Hyprland's default.
+            name = "kawase"
+        if name != self.live_variant:
+            self.live_variant = name
             hyprctl("eval", f'hl.config({{ decoration = {{ blur = {{ variant = "{name}" }} }} }})')
+
+    def drop_preview(self):
+        """Go back to the config files, which may have changed since we started."""
+        if self.live_variant is not None:
+            self.live_variant = None
+            hyprctl("reload")
 
     def check_effect(self):
         """Warn about the global effect, however it got set (menu, file, undo)."""
@@ -1271,11 +1283,10 @@ class Window(Adw.ApplicationWindow):
         self.offer_restart("Design applied")
 
     def reread_variant(self):
-        """The config may just have been reloaded; keep what is now applied."""
+        """The config was just written: show what it says, not an old preview."""
         if supports_effects():
-            self.variant = current_variant()
+            self.drop_preview()
             self.show_variant(self.wanted_variant())
-            self.applied_variant = self.variant
 
     def confirm_restore(self):
         dialog = Adw.AlertDialog(
