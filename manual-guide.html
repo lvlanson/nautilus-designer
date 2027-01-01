@@ -112,6 +112,25 @@ window.view .sidebar-pane .navigation-sidebar {
 <div class="note"><b>Global:</b> this changes every blurred window, not just Nautilus.</div>
 <pre class="lua">hl.config({ decoration = { blur = { variant = "frost" } } })</pre>
 <p>Hyprland 0.57 also has <code>acrylic</code>, <code>prism</code> and <code>haze</code>, and the animated <code>aurora</code>, <code>drops</code>, <code>water</code>, <code>ripple</code>, <code>heat_shimmer</code> and <code>fluid_jar</code>, which use more GPU. The normal blur is <code>kawase</code>.</p>
+<p>Each effect has its own options, in a block inside <code>blur</code>. Leave out the ones you don't want to change:</p>
+<pre class="lua">hl.config({ decoration = { blur = {
+  variant = "aurora",
+  size = 4,
+  aurora = { speed = 0.5, color1 = "rgba(29f0a080)" },
+  glass = { roughness = 0.6 },
+} } })</pre>
+<table><tr><th>Variant</th><th>Options</th></tr>
+<tr><td><code>frost</code>, <code>prism</code></td><td><code>glass</code>: <code>refraction</code> 0–20, <code>size</code> 4–512, <code>roughness</code> 0–1</td></tr>
+<tr><td><code>acrylic</code></td><td><code>acrylic</code>: <code>refraction</code> 0–48, <code>bulb</code> 4–256, <code>clarity</code> 0–1, <code>aberration</code> 0–0.25, <code>tint</code> (color)</td></tr>
+<tr><td><code>haze</code></td><td><code>haze</code>: <code>intensity</code> 0–1, <code>iridescence</code> 0–1</td></tr>
+<tr><td><code>aurora</code></td><td><code>aurora</code>: <code>speed</code> 0–10, <code>intensity</code> 0–1, <code>color1</code>, <code>color2</code>; also <code>glass</code></td></tr>
+<tr><td><code>drops</code></td><td><code>drops</code>: <code>speed</code> 0–10; also <code>glass</code></td></tr>
+<tr><td><code>heat_shimmer</code></td><td><code>heat_shimmer</code>: <code>speed</code> 0–10; also <code>glass</code></td></tr>
+<tr><td><code>water</code></td><td><code>water</code>: <code>strength</code> 0–32, <code>radius</code> 1–1000, <code>speed</code> 0–10, <code>damping</code> 0–1, <code>duration</code> 0.5–60</td></tr>
+<tr><td><code>ripple</code></td><td><code>ripple</code>: <code>strength</code> 0–32, <code>radius</code> 1–1000, <code>width</code> 1–200, <code>duration</code> 0.05–5</td></tr>
+<tr><td><code>fluid_jar</code></td><td><code>fluid_jar</code>: <code>color</code>, <code>fill_amount</code> 0–1, <code>speed</code> 0–10, <code>mass</code> 0.1–10, <code>turbulence</code> 0–5, <code>distortion</code> 0–10, <code>precision</code> 0.5–8</td></tr>
+<tr><td>All variants</td><td>Directly in <code>blur</code>: <code>size</code> 0–100, <code>passes</code> 0–10, <code>noise</code> 0–1, <code>contrast</code> 0–2, <code>brightness</code> 0–2, <code>vibrancy</code> 0–1, <code>vibrancy_darkness</code> 0–1</td></tr></table>
+<p>Colors are written as <code>rgba(RRGGBBAA)</code>; the last two digits are the opacity and set how strong the color is. <code>water</code> and <code>ripple</code> look like normal blur until you click, and <code>water</code> also reacts to dragging.</p>
 <h3>Glass reflections</h3>
 <p>Use this with a low opacity, around 15 to 55%:</p>
 <pre class="css">window.view .content-pane,

@@ -53,6 +53,76 @@ DEFAULTS = {
     "selection": "default", "pathbar_pill": True,
     "font": None, "font_size": 11,
 }
+# Options of Hyprland's blur effects, as "blur:<path below decoration.blur>".
+# Numbers: (title, lowest, highest, decimals, unit, hint); colors: (title, hint)
+SHARED_BLUR = {
+    "blur:size": ("Blur size", 0, 100, 0, "px", "Lower keeps the effect crisp"),
+    "blur:passes": ("Blur passes", 0, 10, 0, "", "More is smoother, but uses more GPU"),
+    "blur:noise": ("Noise", 0, 1, 4, "", ""),
+    "blur:contrast": ("Contrast", 0, 2, 2, "", ""),
+    "blur:brightness": ("Brightness", 0, 2, 2, "", ""),
+    "blur:vibrancy": ("Vibrancy", 0, 1, 2, "", "Stronger background colors"),
+    "blur:vibrancy_darkness": ("Vibrancy in dark areas", 0, 1, 2, "", ""),
+}
+GLASS = {
+    "blur:glass:refraction": ("Glass refraction", 0, 20, 0, "px", "Shared by the glass effects"),
+    "blur:glass:size": ("Glass pattern size", 4, 512, 0, "px", "Shared by the glass effects"),
+    "blur:glass:roughness": ("Glass roughness", 0, 1, 2, "", "Shared by the glass effects"),
+}
+EFFECT_OPTIONS = {
+    "kawase": {},
+    "frost": GLASS,
+    "prism": GLASS,
+    "acrylic": {
+        "blur:acrylic:refraction": ("Edge refraction", 0, 48, 0, "px", ""),
+        "blur:acrylic:bulb": ("Curved edge width", 4, 256, 0, "px", ""),
+        "blur:acrylic:clarity": ("Clarity", 0, 1, 2, "", "Higher shows a sharper background"),
+        "blur:acrylic:aberration": ("Color fringes", 0, .25, 3, "", ""),
+        "blur:acrylic:tint": ("Tint", "Its opacity sets the strength"),
+    },
+    "haze": {
+        "blur:haze:intensity": ("Sheen", 0, 1, 2, "", ""),
+        "blur:haze:iridescence": ("Color shift", 0, 1, 2, "", ""),
+    },
+    "aurora": {
+        "blur:aurora:speed": ("Speed", 0, 10, 2, "", "0 stops the animation"),
+        "blur:aurora:intensity": ("Intensity", 0, 1, 2, "", ""),
+        "blur:aurora:color1": ("First color", "Its opacity sets the strength"),
+        "blur:aurora:color2": ("Second color", "Its opacity sets the strength"),
+        **GLASS,
+    },
+    "drops": {"blur:drops:speed": ("Speed", 0, 10, 2, "", "0 stops the animation"), **GLASS},
+    "water": {
+        "blur:water:strength": ("Strength", 0, 32, 0, "px", "Ripples start when you click or drag"),
+        "blur:water:radius": ("Pointer radius", 1, 1000, 0, "px", "Large values flatten the ripples"),
+        "blur:water:speed": ("Speed", 0, 10, 2, "", ""),
+        "blur:water:damping": ("Damping", 0, 1, 2, "", "Higher lets ripples last longer"),
+        "blur:water:duration": ("Longest duration", .5, 60, 1, "s", ""),
+    },
+    "ripple": {
+        "blur:ripple:strength": ("Strength", 0, 32, 0, "px", "Ripples start when you click"),
+        "blur:ripple:radius": ("Largest radius", 1, 1000, 0, "px", ""),
+        "blur:ripple:width": ("Wave width", 1, 200, 0, "px", ""),
+        "blur:ripple:duration": ("Duration", .05, 5, 2, "s", ""),
+    },
+    "heat_shimmer": {
+        "blur:heat_shimmer:speed": ("Speed", 0, 10, 2, "", "0 stops the animation"), **GLASS},
+    "fluid_jar": {
+        "blur:fluid_jar:color": ("Fluid color", ""),
+        "blur:fluid_jar:fill_amount": ("Fill amount", 0, 1, 2, "", ""),
+        "blur:fluid_jar:speed": ("Speed", 0, 10, 2, "", ""),
+        "blur:fluid_jar:mass": ("Mass", .1, 10, 1, "", "Higher reacts more slowly"),
+        "blur:fluid_jar:turbulence": ("Turbulence", 0, 5, 2, "", ""),
+        "blur:fluid_jar:distortion": ("Distortion", 0, 10, 1, "", ""),
+        "blur:fluid_jar:precision": ("Precision", .5, 8, 1, "x", "Above 2 uses much more GPU"),
+    },
+}
+# Every option once, effect-specific ones first
+BLUR_OPTIONS = {key: option for options in (*EFFECT_OPTIONS.values(), SHARED_BLUR)
+                for key, option in options.items()}
+BLUR_COLORS = {key for key, option in BLUR_OPTIONS.items() if len(option) == 2}
+DEFAULTS.update(dict.fromkeys(BLUR_OPTIONS))
+
 # Stored in GSettings rather than CSS: key -> (schema, gsettings key)
 GSETTINGS = {
     "viewer": ("org.gnome.nautilus.preferences", "default-folder-viewer"),
@@ -338,7 +408,7 @@ def write_css(css):
 
 # decoration:blur:variant. Hyprland has no per-window version of this.
 EFFECTS = {
-    "none": "Off", "frost": "Frosted glass", "acrylic": "Acrylic", "prism": "Prism",
+    "none": "Off", "kawase": "Plain blur", "frost": "Frosted glass", "acrylic": "Acrylic", "prism": "Prism",
     "haze": "Haze", "aurora": "Aurora (animated)", "drops": "Raindrops (animated)",
     "water": "Water (animated)", "ripple": "Click ripples (animated)",
     "heat_shimmer": "Heat shimmer (animated)", "fluid_jar": "Fluid (animated)",
@@ -351,21 +421,65 @@ def supports_effects():
     return on_hyprland() and "int:" in hyprctl("getoption", "decoration:blur:variant")
 
 
+def blur_values(field="current"):
+    """Hyprland's own idea of every blur option: what is set now, or its "default"."""
+    try:
+        listed = json.loads(hyprctl("descriptions"), strict=False)
+    except ValueError:
+        return {}
+    values = {o["name"].removeprefix("decoration:"): o.get(field) for o in listed}
+    values = {key: values[key] for key in BLUR_OPTIONS if values.get(key) is not None}
+    for key in BLUR_COLORS & values.keys():
+        argb = values[key].zfill(8)
+        values[key] = f"#{argb[2:]}{argb[:2]}"
+    return values
+
+
+def chosen_options(design):
+    """The options set in this design that its effect uses."""
+    effect = design.get("effect", "none")
+    if effect == "none":
+        return {}
+    return {key: design[key] for key in (*EFFECT_OPTIONS[effect], *SHARED_BLUR)
+            if design.get(key) is not None}
+
+
+def effect_lua(design, own=None):
+    """The config line for the chosen effect, or None without one.
+
+    Options missing in the design are left to the user's config, or spelled
+    out if their values are given in own.
+    """
+    effect = design.get("effect", "none")
+    if effect == "none":
+        return None
+    values = {key: own[key] for key in (*EFFECT_OPTIONS[effect], *SHARED_BLUR) if key in own
+              } if own else {}
+    groups = {}
+    for key, value in {**values, **chosen_options(design)}.items():
+        *group, name = key.split(":")[1:]
+        text = f'"rgba({value[1:]})"' if key in BLUR_COLORS else f"{value:g}"
+        groups.setdefault("".join(group), []).append(f"{name} = {text}")
+    parts = [f'variant = "{effect}"', *groups.pop("", [])]
+    parts += [f"{group} = {{ {', '.join(options)} }}" for group, options in groups.items()]
+    return f"hl.config({{ decoration = {{ blur = {{ {', '.join(parts)} }} }} }})"
+
+
 def applied_effect():
-    """The effect our installed rule sets, or None if the user's config decides."""
+    """The effect line in our installed rule, or None if the user's config decides."""
     if not HYPR_RULE.exists():
         return None
-    found = re.search(r'variant = "(\w+)"', HYPR_RULE.read_text())
-    return found[1] if found else None
+    found = re.search(r"^hl\.config\(.*$", HYPR_RULE.read_text(), re.M)
+    return found[0] if found else None
 
 
 def hypr_rule(design):
     """A rule that matches only Nautilus, plus the global effect if chosen."""
-    effect = design.get("effect", "none")
+    effect = effect_lua(design)
     everywhere = ""
-    if effect != "none" and supports_effects():
+    if effect and supports_effects():
         everywhere = ("\n-- GLOBAL: changes the blur of every window, not just Nautilus\n"
-                      f'hl.config({{ decoration = {{ blur = {{ variant = "{effect}" }} }} }})\n')
+                      f"{effect}\n")
     xray = "true" if design.get("xray") else "false"
     return ("-- Written by Nautilus Designer; replaced on every Apply.\n"
             "hl.window_rule({\n"
@@ -458,7 +572,9 @@ RANGES = {
     "content_opacity": (0, 100), "sidebar_opacity": (0, 100), "image_dim": (0, 100),
     "item_radius": (0, 32), "sidebar_radius": (0, 24), "sidebar_height": (20, 56),
     "grid_spacing": (0, 40), "list_padding": (0, 20), "font_size": (7, 20),
+    **{key: option[1:3] for key, option in BLUR_OPTIONS.items() if key not in BLUR_COLORS},
 }
+DECIMALS = {key: BLUR_OPTIONS[key][3] for key in BLUR_OPTIONS if key not in BLUR_COLORS}
 COLORS = ("accent", "content", "sidebar", "header", "text", "folder")
 
 
@@ -482,8 +598,11 @@ def import_settings(text):
     def valid(key, value):
         if key in COLORS:
             return isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value)
+        if key in BLUR_COLORS:
+            return isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{8}", value)
         if key in RANGES:
-            return type(value) is int and RANGES[key][0] <= value <= RANGES[key][1]
+            kinds = (int, float) if DECIMALS.get(key) else (int,)
+            return type(value) in kinds and RANGES[key][0] <= value <= RANGES[key][1]
         if key == "effect":
             return isinstance(value, str) and value in EFFECTS
         if key == "surface":
@@ -738,7 +857,8 @@ class Window(Adw.ApplicationWindow):
         self.effect_accepted = self.design.get("effect", "none") != "none"
         self.effect_pending = False  # the warning is open
         if supports_effects():
-            self.live_variant = None  # set live as a preview; None: as configured
+            self.live_effect = None  # config line set live as a preview; None: as configured
+            self.own_blur = {}
             app.connect("shutdown", lambda *_: self.drop_preview())
         self.syncing = False
         self.refreshers = []
@@ -913,7 +1033,21 @@ class Window(Adw.ApplicationWindow):
             hls(accent_hue, .7, .6), item_radius=radius, sidebar_radius=radius,
             selection=random.choice(("default", "solid", "outline", "tint"))))
 
+    def read_own_blur(self):
+        """What blur options are without this design, as far as Hyprland can tell."""
+        if self.live_effect is not None:
+            return  # Hyprland would report the preview
+        self.own_blur = blur_values()
+        if applied_effect():
+            # Our rule hides the user's own values; the defaults are the best guess.
+            defaults = blur_values("default")
+            for key in chosen_options(self.state.get("design", {})):
+                if key in defaults:
+                    self.own_blur[key] = defaults[key]
+
     def refresh(self):
+        if supports_effects():
+            self.read_own_blur()
         self.syncing = True
         for refresher in self.refreshers:
             refresher()
@@ -928,30 +1062,29 @@ class Window(Adw.ApplicationWindow):
             self.remove_css_class("nd-live")
         self.check_effect()
         if supports_effects() and not self.effect_pending:
-            self.show_variant(self.wanted_variant())
+            self.show_effect()
 
-    def wanted_variant(self):
-        """The chosen effect, or None for whatever the user's own config says."""
-        effect = self.get("effect")
-        return effect if effect != "none" and self.get("blur") else None
-
-    def show_variant(self, name):
+    def show_effect(self):
         """Switch the effect live, without writing any config."""
-        if name == applied_effect():
+        design = self.design if self.get("blur") else {}
+        wanted = effect_lua(design)
+        if wanted == applied_effect():
             self.drop_preview()
             return
-        if name is None:
+        if wanted is None:
             # Our rule hides the user's own variant until Apply removes it, so
             # preview Hyprland's default.
-            name = "kawase"
-        if name != self.live_variant:
-            self.live_variant = name
-            hyprctl("eval", f'hl.config({{ decoration = {{ blur = {{ variant = "{name}" }} }} }})')
+            design = {"effect": "kawase"}
+        # With every option spelled out, resetting one also shows right away.
+        live = effect_lua(design, self.own_blur)
+        if live != self.live_effect:
+            self.live_effect = live
+            hyprctl("eval", live)
 
     def drop_preview(self):
         """Go back to the config files, which may have changed since we started."""
-        if self.live_variant is not None:
-            self.live_variant = None
+        if supports_effects() and self.live_effect is not None:
+            self.live_effect = None
             hyprctl("reload")
 
     def check_effect(self):
@@ -1024,9 +1157,10 @@ class Window(Adw.ApplicationWindow):
             self.combo("Surface", "surface",
                        {"none": "Plain", "frosted": "Frosted", "glass": "Glass"},
                        "Grain or reflections, drawn by Nautilus"),
-            *([self.effect_row()] if supports_effects() else []),
             self.image_row(),
             self.slider("Dim image", "image_dim", "%")))
+        if supports_effects():
+            page.append(self.group("Hyprland effect", self.effect_row(), *self.option_rows()))
         page.append(self.group(
             "Shape and spacing",
             self.slider("File corners", "item_radius", "px"),
@@ -1065,38 +1199,66 @@ class Window(Adw.ApplicationWindow):
         row.add_suffix(button)
         self.refreshers.append(lambda: button.set_visible(self.get(key) != DEFAULTS[key]))
 
+    def shown(self, key):
+        """The value to display: an unset blur option shows what Hyprland uses."""
+        value = self.get(key)
+        return self.own_blur.get(key) if value is None and key in BLUR_OPTIONS else value
+
+    def option_rows(self):
+        available = blur_values()  # other Hyprland versions may lack some
+        rows = []
+        for key, (title, *option, hint) in BLUR_OPTIONS.items():
+            if key not in available:
+                continue
+            row = (self.color_row(title, key, available[key], hint) if key in BLUR_COLORS
+                   else self.slider(title, key, option[3], hint))
+            users = [effect for effect, options in EFFECT_OPTIONS.items()
+                     if key in options or key in SHARED_BLUR]
+            self.refreshers.append(
+                lambda row=row, users=users: row.set_visible(self.get("effect") in users))
+            rows.append(row)
+        return rows
+
     def color_row(self, title, key, fallback, subtitle=""):
         row = Adw.ActionRow(title=title, subtitle=subtitle)
         self.reset_button(key, row)
-        button = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(with_alpha=False, title=title),
+        button = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(with_alpha=key in BLUR_COLORS, title=title),
                                        valign=Gtk.Align.CENTER)
         row.add_suffix(button)
         row.set_activatable_widget(button)
 
         def refresh():
             color = Gdk.RGBA()
-            color.parse(self.get(key) or fallback)
+            color.parse(self.shown(key) or fallback)
             button.set_rgba(color)
 
         def picked(*_):
             if not self.syncing:
                 c = button.get_rgba()
-                self.set(key, to_hex((c.red, c.green, c.blue)))
+                alpha = (c.alpha,) if key in BLUR_COLORS else ()
+                self.set(key, to_hex((c.red, c.green, c.blue, *alpha)))
 
         button.connect("notify::rgba", picked)
         self.refreshers.append(refresh)
         return row
 
-    def slider(self, title, key, unit):
+    def slider(self, title, key, unit, subtitle=""):
         low, high = RANGES[key]
-        row = Adw.ActionRow(title=title)
+        decimals = DECIMALS.get(key, 0)
+        step, width = 10 ** -decimals, max(3, len(f"{high:.{decimals}f}"))
+
+        def rounded(value):
+            return round(value, decimals) if decimals else round(value)
+
+        row = Adw.ActionRow(title=title, subtitle=subtitle)
         self.reset_button(key, row)
         # One adjustment drives both, so slider and input box never disagree.
-        adjustment = Gtk.Adjustment(lower=low, upper=high, step_increment=1, page_increment=5,
-                                    value=self.get(key))
+        adjustment = Gtk.Adjustment(lower=low, upper=high, step_increment=step,
+                                    page_increment=5 * step, value=low)
         scale = Gtk.Scale(adjustment=adjustment, draw_value=False, width_request=100)
         scale.update_property([Gtk.AccessibleProperty.LABEL], [title])
-        box = Gtk.SpinButton(adjustment=adjustment, numeric=True, width_chars=3, max_width_chars=3,
+        box = Gtk.SpinButton(adjustment=adjustment, numeric=True, digits=decimals,
+                             width_chars=width, max_width_chars=width,
                              valign=Gtk.Align.CENTER, css_classes=["nd-value"],
                              tooltip_text=f"Type a value from {low} to {high}, then press Enter")
         box.update_property([Gtk.AccessibleProperty.LABEL], [f"{title} ({unit})"])
@@ -1104,11 +1266,12 @@ class Window(Adw.ApplicationWindow):
         row.add_suffix(scale)
         row.add_suffix(box)
         row.add_suffix(Gtk.Label(label=unit, width_chars=2, xalign=0, css_classes=["dim-label"]))
-        adjustment.connect("value-changed", lambda a: self.set(key, round(a.get_value())))
+        adjustment.connect("value-changed", lambda a: self.set(key, rounded(a.get_value())))
 
         def refresh():
-            if round(adjustment.get_value()) != self.get(key):
-                adjustment.set_value(self.get(key))
+            value = self.shown(key)
+            if value is not None and rounded(adjustment.get_value()) != rounded(value):
+                adjustment.set_value(rounded(value))
 
         self.refreshers.append(refresh)
         return row
@@ -1273,7 +1436,8 @@ class Window(Adw.ApplicationWindow):
             write_icon_theme(folder, self.system["icons"])
             write_css(build_css(self.design))
             problem = sync_hypr_rule(self.design)
-            self.reread_variant()
+            self.drop_preview()
+            self.refresh()  # the config was just written, so own values may show again
             write_system({**self.system, "icons": ICON_THEME if folder else self.system["icons"]})
         except (OSError, GLib.Error) as error:
             self.toasts.add_toast(Adw.Toast(title=f"Could not apply: {error}", use_markup=False))
@@ -1281,12 +1445,6 @@ class Window(Adw.ApplicationWindow):
         if problem:
             self.notify_user(problem)
         self.offer_restart("Design applied")
-
-    def reread_variant(self):
-        """The config was just written: show what it says, not an old preview."""
-        if supports_effects():
-            self.drop_preview()
-            self.show_variant(self.wanted_variant())
 
     def confirm_restore(self):
         dialog = Adw.AlertDialog(
@@ -1303,7 +1461,7 @@ class Window(Adw.ApplicationWindow):
         restore_system(self.state)
         self.remember()
         self.design = {}
-        self.reread_variant()
+        self.drop_preview()
         self.system = read_system()
         self.refresh()
         self.offer_restart("Original look restored")
